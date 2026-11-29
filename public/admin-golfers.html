@@ -208,6 +208,10 @@ h1 {
             width: 700px;
             max-width: 95%;
             max-height: 85vh;
+
+            display: flex;
+            flex-direction: column;
+
             overflow: hidden;
         }
 
@@ -248,16 +252,40 @@ h1 {
         }
 
         #golferEmailCheckboxes {
-            max-height: 45vh;
+            flex: 1;
+            min-height: 150px;
+
             overflow-y: auto;
+
             border: 1px solid #ddd;
             padding: 6px;
         }
 
         .modal-header {
+            position: relative;
             display: flex;
-            justify-content: space-between;
+            justify-content: center;
             align-items: center;
+            padding-bottom: 10px;
+        }
+
+        .modal-header h3 {
+            margin: 0;
+            text-align: center;
+        }
+
+        .modal-header .close {
+            position: absolute;
+            right: 0;
+            top: 50%;
+            transform: translateY(-50%);
+        }
+        
+        .modal-body {
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            flex: 1;
         }
 
         .close {
@@ -287,7 +315,11 @@ h1 {
         }
 
         .modal-footer {
+            flex-shrink: 0;
             margin-top: 10px;
+            border-top: 1px solid #ddd;
+            padding-top: 10px;
+            text-align: center;
         }
 
         .modal-footer .btn {
@@ -296,6 +328,12 @@ h1 {
 
         .modal-footer .btn:last-child {
             margin-right: 0;
+        }
+
+        .modal-status {
+            text-align: center;
+            padding: 8px 0;
+            border-top: 1px solid #ddd;
         }
 
     </style>
@@ -438,10 +476,13 @@ h1 {
             <label><input type="checkbox" id="chkOutOfTown">Out-of-Town Golfers</label>
             <hr>
             <div id="golferEmailCheckboxes"></div>
-            <hr>
-            <div id="emailClipboardMessage"></div>
-            <hr>
-            Selected: <span id="selectedGolferCount">0</span> golfers
+            <div class="modal-status">
+                <span id="emailClipboardMessage"></span>
+                <span class="selected-count">
+                    Selected:
+                    <span id="selectedGolferCount">0</span> golfers
+                </span>
+            </div>
         </div>
         <div class="modal-footer">
             <button id="btnCopyEmailsOnly" class="btn">Copy Email IDs Only</button>
