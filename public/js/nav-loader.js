@@ -43,10 +43,10 @@ async function loadNav() {
     navContainer.innerHTML = navHtml;
 
     console.log("NAV LOADER: navHtml loaded");
-    console.log("NAV RETURNING");
-    return true;
 
     document.dispatchEvent(new Event("navLoaded"));
+
+    console.log("NAV RETURNING");
     return true;
 
   } catch (err) {
