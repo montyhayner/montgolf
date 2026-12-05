@@ -616,6 +616,19 @@ body {
   margin-bottom: 20px;
 }
 
+.modal-buttons .primary { background: #007bff; color: black; }
+.modal-buttons .warning { background: #f0ad4e; color: black; }
+.modal-buttons .secondary { background: #6c757d; color: black; }
+
+#swapInstruction {
+  min-height: 22px;
+  margin: 6px 0 10px 0;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: #0d6efd;
+}
+
 /* ======================================================
    TABLE
 ====================================================== */
@@ -723,6 +736,11 @@ table.tee-sheet th {
   justify-content: center;
 }
 
+.selected-golfer {
+  background: #28a745 !important;
+  color: white !important;
+  border: 2px solid #155724 !important;
+}
 
 </style>
 <body>
@@ -836,6 +854,8 @@ table.tee-sheet th {
         </button>
       </div>
 
+      <div id="swapInstruction"></div>
+
       <!-- TEE SHEET TABLE -->
       <table class="tee-sheet">
         <thead>
@@ -924,9 +944,9 @@ table.tee-sheet th {
       </p>
 
       <div style="margin-top:20px; display:flex; flex-direction:column; gap:10px;">
-        <button id="unsavedSave" class="btn btn-primary">Save & Continue</button>
-        <button id="unsavedContinue" class="btn btn-warning">Continue Without Saving</button>
-        <button id="unsavedCancel" class="btn btn-secondary">Cancel</button>
+        <button id="unsavedSave" class="btn primary">Save & Continue</button>
+        <button id="unsavedContinue" class="btnwarning">Continue Without Saving</button>
+        <button id="unsavedCancel" class="btn secondary">Cancel</button>
       </div>
     </div>
   </div>
@@ -969,6 +989,9 @@ let originalRows = [];
 let unsavedChanges = false;
 let currentPermissions = "Coordinator only";
 let unplacedGolfersCount = 0;
+
+window.notificationsSent = true;
+window.changesSaved = false;
 
 let unsavedModalCallbacks = {
   onSave: null,
@@ -1058,9 +1081,9 @@ function updateSaveButtonState() {
     return;
   }
 
-  btnSave.disabled = !window.unsavedChanges;
+  btnSave.disabled = !unsavedChanges;
 
-  if (window.unsavedChanges) {
+  if (unsavedChanges) {
     btnSave.classList.add("dirty");
   } else {
     btnSave.classList.remove("dirty");
@@ -1455,7 +1478,7 @@ function applyPlacedToGrid() {
 
 function highlightPlacedInGrid() {
   console.log("highlightPlacedInGrid() - started")
- const { placed = [], unplaced = [] } = window.latestApplyResult || {};
+  const { placed = [], unplaced = [] } = window.latestApplyResult || {};
 
   for (const golfer of placed) {
     const pill = document.querySelector(`[data-user-id="${golfer.user_id}"]`);
@@ -1465,6 +1488,14 @@ function highlightPlacedInGrid() {
     }
   }
 }
+
+function setSwapInstruction(message) {
+  const el = document.getElementById("swapInstruction");
+  if (el) {
+    el.textContent = message;
+  }
+}
+
 // -------------------------------------------------------
 // TEE SHEET LOADING & RENDERING
 // -------------------------------------------------------
@@ -1591,19 +1622,25 @@ function renderTeeSheetGrid() {
       if (row[lnKey] && row[fnKey]) {
         const pill = document.createElement("div");
         pill.className = "golfer-pill";
-        pill.draggable = true;
+        
         pill.dataset.rowIndex = rowIndex;
         pill.dataset.slot = slot;
         pill.dataset.userId = row[`user_id${slot}`];
         pill.textContent = `${row[fnKey]} ${row[lnKey]}`;
 
+        pill.addEventListener("click", handleGolferTap);
+
+        pill.setAttribute("draggable", "true");
         pill.addEventListener("dragstart", handleDragStart);
         pill.addEventListener("dragend", handleDragEnd);
+         
 
         slotDiv.appendChild(pill);
       } else {
         slotDiv.classList.add("empty");
         slotDiv.textContent = "Empty";
+
+        slotDiv.addEventListener("click", handleEmptySlotTap);
       }
 
       slotDiv.addEventListener("dragover", handleDragOver);
@@ -1622,19 +1659,80 @@ function renderTeeSheetGrid() {
 // DRAG & DROP
 // -------------------------------------------------------
 let dragSource = null;
+let selectedGolfer = null;
+let justDragged = false;
 
 function handleDragStart(e) {
+
+  selectedGolfer = null;
+
+  setSwapInstruction("");
+
+  document
+    .querySelectorAll(".selected-golfer")
+    .forEach(el => el.classList.remove("selected-golfer"));
+
   dragSource = {
     rowIndex: parseInt(e.target.dataset.rowIndex, 10),
     slot: parseInt(e.target.dataset.slot, 10)
   };
+
   e.dataTransfer.effectAllowed = "move";
   e.target.classList.add("dragging");
 }
 
+function handleGolferTap(e) {
+  if (justDragged) return;
+  const rowIndex = parseInt(e.currentTarget.dataset.rowIndex, 10);
+  const slot = parseInt(e.currentTarget.dataset.slot, 10);
+
+  // First golfer selected
+  if (!selectedGolfer) {
+    selectedGolfer = { rowIndex, slot };
+    e.currentTarget.classList.add("selected-golfer");
+    setSwapInstruction(
+      `✓ ${e.currentTarget.textContent} selected. 
+       Tap another golfer or an empty slot to swap positions.`
+    );
+    return;
+  }
+
+  // Same golfer clicked again = cancel
+  if (
+    selectedGolfer.rowIndex === rowIndex &&
+    selectedGolfer.slot === slot
+  ) {
+    selectedGolfer = null;
+    setSwapInstruction("");
+    renderTeeSheetGrid();
+    return;
+  }
+
+  // Swap golfers
+  swapGolferSlots(
+    selectedGolfer.rowIndex,
+    selectedGolfer.slot,
+    rowIndex,
+    slot
+  );
+
+  selectedGolfer = null;
+  setSwapInstruction("");
+  renderTeeSheetGrid();
+  highlightPlacedInGrid();
+  markDirty(true);
+}
+
 function handleDragEnd(e) {
   e.target.classList.remove("dragging");
+
+  justDragged = true;
+  setTimeout(() => {
+    justDragged = false;
+  }, 200);
+
   dragSource = null;
+
   document.querySelectorAll(".slot.drop-target").forEach(el => {
     el.classList.remove("drop-target");
   });
@@ -1666,6 +1764,28 @@ function handleDrop(e) {
   highlightPlacedInGrid();
   markDirty(true);
   console.log("handleDrop function completed");
+}
+
+function handleEmptySlotTap(e) {
+  if (!selectedGolfer) {
+  return;
+  }
+  const targetRowIndex = parseInt(e.currentTarget.dataset.rowIndex, 10);
+  const targetSlot = parseInt(e.currentTarget.dataset.slot, 10);
+  
+  swapGolferSlots(
+  selectedGolfer.rowIndex,
+  selectedGolfer.slot,
+  targetRowIndex,
+  targetSlot
+  );
+  
+  selectedGolfer = null;
+  setSwapInstruction("");
+
+  renderTeeSheetGrid();
+  highlightPlacedInGrid();
+  markDirty(true);
 }
 
 function swapGolferSlots(fromRow, fromSlot, toRow, toSlot) {
@@ -1701,18 +1821,6 @@ function swapGolferSlots(fromRow, fromSlot, toRow, toSlot) {
 
 function setupDragAndDrop() {
   // Handlers are attached in renderTeeSheetGrid()
-}
-
-function interceptNavigation(e) {
-  if (!window.unsavedChanges) return;
-
-  e.preventDefault();
-
-  showLeaveWithoutSavingModal(() => {
-    resetWorkingCopy().then(() => {
-      window.location = e.currentTarget.href;
-    });
-  });
 }
 
 async function resetWorkingCopy() {
@@ -1760,6 +1868,7 @@ function computeTeeSheetDiff(oldRows, newRows) {
 
 async function saveChanges() {
   console.log("saveChanges() - is starting");
+
   updateStatus("Saving changes...", "info");
 
   try {
@@ -1772,7 +1881,15 @@ async function saveChanges() {
     if (!res.ok) throw new Error("Save failed");
 
     originalRows = JSON.parse(JSON.stringify(teeRows));
+
     markDirty(false);
+
+    window.changesSaved = true;
+    window.notificationsSent = false;
+
+    console.log("changesSaved =", window.changesSaved);
+    console.log("notificationsSent =", window.notificationsSent);
+
     updateStatus("Changes saved.", "success");
 
   } catch (err) {
@@ -1780,7 +1897,6 @@ async function saveChanges() {
     updateStatus("Error saving changes.", "error");
   }
 }
-
 async function revertTeeSheet() {
   updateStatus("Reverting...", "info");
 
@@ -1858,7 +1974,7 @@ function setupUnplacedWarningHandlers() {
   document.getElementById("btnGoAllocate").addEventListener("click", (e) => {
 
     // If no unsaved changes → navigate immediately
-    if (!window.unsavedChanges) {
+    if (unsavedChanges) {
       window.location.href = "/admin/allocated-tee-times";
       return;
     }
@@ -1917,8 +2033,11 @@ async function applyChangesToTeeSheet(removed, added, isUserInitiated = true) {
       unplaced: data.unplaced || []
     };
 
+    //alert("latestApplyResult assigned");
+
     console.log("Placed:", data.placed);
     console.log("Unplaced:", data.unplaced);
+    console.log("latestApplyResult assigned", window.latestApplyResult);
 
     if(data.unplaced.length > 0) {
       const msg = `Changes applied. Warning: Unplaced golfer`;
@@ -2003,7 +2122,6 @@ function setupButtonHandlers() {
 btnSave.addEventListener("click", () => {
   console.log("SAVE CLICKED");
 
-  console.log("unsavedChanges =", window.unsavedChanges);
   console.log("originalRows =", originalRows);
   console.log("teeRows =", teeRows);
 
@@ -2022,7 +2140,6 @@ btnSave.addEventListener("click", () => {
   });
   
 });
-
 
   console.log("Attaching handler: btnRevert");
   btnRevert.addEventListener("click", () => {
@@ -2132,7 +2249,6 @@ btnSave.addEventListener("click", () => {
     const hasAppliedChanges = !!window.latestApplyResult;
     const unsent = hasAppliedChanges && !window.notificationsSent;
 
-
     if (hasAppliedChanges && unsent) {
       e.preventDefault();
       showLeaveWarning(e.target.href);
@@ -2197,16 +2313,46 @@ async function saveTeeSheetDiscardingUnplaced() {
 // NAVIGATION GUARD
 // -------------------------------------------------------
 function guardNavigation(e, url) {
-  const hasAppliedChanges = !!window.latestApplyResult;
-  const unsent = hasAppliedChanges && !window.notificationsSent;
 
+const unsent =
+    !unsavedChanges &&
+    window.notificationsSent === false;
+
+  console.log("guardNavigation");
+  console.log("unsavedChanges =", unsavedChanges);
+  console.log("latestApplyResult =", window.latestApplyResult);
+  console.log("notificationsSent =", window.notificationsSent);
+  console.log("changesSaved =", changesSaved);
+  console.log("unsent =", unsent);
+  
+  // nothing pending
   if (!unsavedChanges && !unsent) {
-    window.location.href = url;
+     window.location.href = url;
+     return;
+  }
+  
+  e.preventDefault();
+  
+  // Priority #1: unsaved edits
+  if (unsavedChanges) {
+
+    guardUnsavedChanges("Navigate", {
+
+      onSave: async () => {
+        await saveWorkingCopy();   // replace with actual save routine
+        window.location.href = url;
+      },
+
+      onContinue: () => {
+        window.location.href = url;
+      },
+
+      onCancel: () => {}
+    });
+
     return;
   }
-
-  e.preventDefault();
-
+  // Priority #2: notifications not sent
   if (unsent) {
     showLeaveWarning(url);
     return;
@@ -2234,11 +2380,6 @@ async function loadAdminNav() {
         if (href === path || (href !== "/" && path.startsWith(href))) {
             link.classList.add("active");
         }
-    });
-
-    // Intercept navigation if unsaved changes exist
-    document.querySelectorAll(".admin-nav .nav-links a").forEach(link => {
-        link.addEventListener("click", interceptNavigation);
     });
 
     return true;
